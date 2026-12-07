@@ -199,12 +199,13 @@ public static class DependencyInjection
     }
 
     /// <summary>
-    /// ساخت نقش‌های پایه و همگام‌سازی مجوزهای ادمین. باید بعد از
+    /// ساخت نقش‌های پایه، همگام‌سازی مجوزهای ادمین و یوزر پیش‌فرض ورود رمزی. باید بعد از
     /// <c>app.Build()</c>، و پس از مایگریشن دیتابیس و قبل از <c>app.Run()</c> صدا زده شود.
     /// </summary>
     public static async Task InitializePlatformAsync(
         this IServiceProvider services, IReadOnlyList<string>? extraRoles = null)
     {
         await RoleSeeder.SeedAsync(services, extraRoles);
+        await DefaultAdminSeeder.SeedAsync(services);
     }
 }

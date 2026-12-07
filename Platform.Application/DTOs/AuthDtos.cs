@@ -32,6 +32,19 @@ public enum PasswordResetStatus
 
 public record PasswordResetResult(PasswordResetStatus Status, string? UserId = null);
 
+public enum PasswordChangeStatus
+{
+    Success,
+    UserNotFound,
+    PasswordNotSet,
+    WrongCurrentPassword,
+    PasswordMismatch,
+    ChangeFailed,
+    ImpersonationBlocked
+}
+
+public record PasswordChangeResult(PasswordChangeStatus Status);
+
 /// <summary>
 /// پروفایل پایهٔ کاربر. عمداً فقط شماره، ایمیل، نام و وضعیت رمز است؛ هر فیلد دامنه‌ای
 /// (آدرس، سازمان، …) باید در ماژول پروژهٔ مصرف‌کننده تعریف شود.

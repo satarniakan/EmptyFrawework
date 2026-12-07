@@ -21,6 +21,13 @@ public interface IAuthService
         string userId, string? fullName, string? email, string? password, string? confirmPassword);
 
     /// <summary>
+    /// تغییر رمز برای کاربری که از قبل رمز دارد (مثل ادمین پیش‌فرض): رمز فعلی باید
+    /// درست باشد و رمز جدید از سیاست رمز عبور پیروی کند.
+    /// </summary>
+    Task<PasswordChangeResult> ChangePasswordAsync(
+        string userId, string currentPassword, string newPassword, string? confirmPassword);
+
+    /// <summary>
     /// تعیین رمز جدید با کد پیامکی (فراموشی رمز موبایل): کد مصرف می‌شود و بعد رمز
     /// با توکن Identity ریست می‌شود. برای کاربرِ بی‌رمز هم کار می‌کند (تعیین اول).
     /// </summary>
@@ -240,6 +247,40 @@ public class AuthService : IAuthService
     {
         var byEmail = await _userManager.FindByEmailAsync(userName);
         return byEmail ?? await _userManager.FindByNameAsync(userName);
+    }
+
+    public async Task<PasswordChangeResult> ChangePasswordAsync(
+        string userId, string currentPassword, string newPassword, string? confirmPassword)
+    {
+        var user = await _userManager.FindByIdAsync(userId);
+        if (user is null) return new PasswordChangeResult(PasswordChangeStatus.UserNotFound);
+
+        // نشست جانشین حق تغییر رمز کاربر را ندارد (همان گارد تعیین رمز)
+        if (_httpContext.HttpContext?.User.HasClaim(c => c.Type == ImpersonationClaims.Impersonator) == true)
+            return new PasswordChangeResult(PasswordChangeStatus.ImpersonationBlocked);
+
+        if (!await _userManager.HasPasswordAsync(user))
+            return new PasswordChangeResult(PasswordChangeStatus.PasswordNotSet);
+
+        if (newPassword != confirmPassword)
+            return new PasswordChangeResult(PasswordChangeStatus.PasswordMismatch);
+
+        var result = await _userManager.ChangePasswordAsync(user, currentPassword, newPassword);
+        if (!result.Succeeded)
+        {
+            // Identity برای «رمز فعلی اشتباه» کد PasswordMismatch می‌دهد؛ بقیه خطاها
+            // نقض سیاست رمز جدید هستند و پیام جدا می‌خواهند.
+            var wrongCurrent = result.Errors.Any(e => e.Code == "PasswordMismatch");
+            _logger.LogWarning("Password change failed for {UserId}: {Errors}",
+                userId, string.Join(" | ", result.Errors.Select(e => e.Description)));
+            return new PasswordChangeResult(wrongCurrent
+                ? PasswordChangeStatus.WrongCurrentPassword
+                : PasswordChangeStatus.ChangeFailed);
+        }
+
+        // مثل ریست رمز: توکن‌های API قبلی با تغییر رمز باید بمیرند
+        await _tokens.RevokeAllAsync(user.Id);
+        return new PasswordChangeResult(PasswordChangeStatus.Success);
     }
 
     public async Task<PasswordResetResult> ResetPasswordWithOtpAsync(

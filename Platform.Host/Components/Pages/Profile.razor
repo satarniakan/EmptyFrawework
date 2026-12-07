@@ -72,20 +72,43 @@ else
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <AppTextField Value="@password" ValueChanged="@((string? v) => password = v)"
-                                      Label="رمز عبور" InputType="password" Placeholder="حداقل ۳ کاراکتر" WrapperClass="" />
+                                      Label="رمز عبور" InputType="password" WrapperClass="" />
                     </div>
                     <div class="col-md-6 mb-3">
                         <AppTextField Value="@confirmPassword" ValueChanged="@((string? v) => confirmPassword = v)"
                                       Label="تکرار رمز عبور" InputType="password" WrapperClass="" />
                     </div>
                 </div>
-                <div class="form-text mb-0">اگر رمز عبور را تعیین کنید، در ورود بعدی از شما پرسیده می‌شود.</div>
+                <div class="form-text mb-0">رمز باید حداقل ۶ کاراکتر و شامل رقم و حرف کوچک باشد؛ اگر تعیین کنید، در ورود بعدی پرسیده می‌شود.</div>
             }
             else
             {
-                <div class="alert alert-info mb-0" style="font-size: 0.85rem;">
-                    رمز عبور شما قبلاً تنظیم شده است.
+                <div class="row">
+                    <div class="col-md-4 mb-3">
+                        <AppTextField Value="@currentPassword" ValueChanged="@((string? v) => currentPassword = v)"
+                                      Label="رمز فعلی" InputType="password" WrapperClass="" />
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <AppTextField Value="@newPassword" ValueChanged="@((string? v) => newPassword = v)"
+                                      Label="رمز جدید" InputType="password" WrapperClass="" />
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <AppTextField Value="@confirmNewPassword" ValueChanged="@((string? v) => confirmNewPassword = v)"
+                                      Label="تکرار رمز جدید" InputType="password" WrapperClass="" />
+                    </div>
                 </div>
+                <div class="form-text mb-2">رمز جدید باید حداقل ۶ کاراکتر و شامل رقم و حرف کوچک باشد.</div>
+                <button class="btn btn-outline-primary btn-sm" disabled="@isChangingPassword" @onclick="HandleChangePassword">
+                    @if (isChangingPassword)
+                    {
+                        <span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+                    }
+                    else
+                    {
+                        <i class="bi bi-key me-1"></i>
+                    }
+                    تغییر رمز عبور
+                </button>
             }
         </div>
 
@@ -117,8 +140,12 @@ else
     private string? email;
     private string? password;
     private string? confirmPassword;
+    private string? currentPassword;
+    private string? newPassword;
+    private string? confirmNewPassword;
 
     private bool isSaving;
+    private bool isChangingPassword;
     private string? successMessage;
     private string? errorMessage;
 
@@ -181,6 +208,50 @@ else
         finally
         {
             isSaving = false;
+        }
+    }
+
+    private async Task HandleChangePassword()
+    {
+        if (_userId is null) return;
+
+        isChangingPassword = true;
+        successMessage = null;
+        errorMessage = null;
+
+        try
+        {
+            var result = await AuthService.ChangePasswordAsync(
+                _userId, currentPassword ?? string.Empty, newPassword ?? string.Empty, confirmNewPassword);
+
+            if (result.Status == PasswordChangeStatus.Success)
+            {
+                successMessage = "رمز عبور تغییر کرد.";
+                currentPassword = null;
+                newPassword = null;
+                confirmNewPassword = null;
+            }
+            else
+            {
+                errorMessage = result.Status switch
+                {
+                    PasswordChangeStatus.WrongCurrentPassword => "رمز فعلی اشتباه است.",
+                    PasswordChangeStatus.PasswordMismatch => "رمز جدید و تکرار آن یکسان نیستند.",
+                    PasswordChangeStatus.PasswordNotSet => "هنوز رمزی تنظیم نشده است؛ از بخش تعیین رمز استفاده کنید.",
+                    PasswordChangeStatus.ChangeFailed => "رمز جدید شرایط لازم (حداقل ۶ کاراکتر شامل رقم و حرف کوچک) را ندارد.",
+                    PasswordChangeStatus.ImpersonationBlocked => "در حالت جانشینی امکان تغییر رمز وجود ندارد.",
+                    PasswordChangeStatus.UserNotFound => "کاربر یافت نشد؛ لطفاً دوباره وارد شوید.",
+                    _ => "خطای ناشناخته‌ای رخ داد."
+                };
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ExceptionTranslator.ToUserMessage(ex);
+        }
+        finally
+        {
+            isChangingPassword = false;
         }
     }
 }
